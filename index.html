@@ -67,7 +67,7 @@ html,body{background:#EEF1F4;min-height:100vh}
 .memo-wrap{display:flex;flex-direction:column;gap:4px}
 .memo-label{font-weight:700;font-size:14px;line-height:22px;color:#202528}
 .memo-row{display:flex;align-items:flex-start;gap:8px;height:48px}
-.memo-input{display:flex;align-items:center;padding:12px;gap:8px;flex:1;height:48px;background:#F3F5F7;border:1px solid #E1E6EA;border-radius:12px;cursor:text}
+.memo-input{display:flex;align-items:center;padding:12px;gap:8px;flex:1;min-width:0;height:48px;background:#F3F5F7;border:1px solid #E1E6EA;border-radius:12px;cursor:text}
 .memo-field{flex:1;min-width:0;appearance:none;-webkit-appearance:none;border:none !important;outline:none !important;background:transparent !important;box-shadow:none !important;border-radius:0 !important;padding:0 !important;margin:0 !important;height:24px;font-family:var(--f);font-weight:400;font-size:16px;line-height:24px;color:#202528;caret-color:#202528}
 .memo-field::placeholder{color:#848D95;opacity:1}
 .send-btn{display:flex;justify-content:center;align-items:center;width:48px;height:48px;flex-shrink:0;background:#E1E6EA;border-radius:12px;cursor:default;transition:background .15s}
@@ -186,6 +186,18 @@ html,body{background:#EEF1F4;min-height:100vh}
 .nk-key.pressed{background:#BBC0C9}
 .nk-num{font-size:23px;font-weight:400;color:#000;line-height:26px}
 .nk-sub{font-size:9px;font-weight:600;letter-spacing:1.5px;color:#000;line-height:9px;margin-top:1px}
+/* 첫 진입 온보딩 (한 번에 보여주는 안내) */
+.coach{position:absolute;inset:0;z-index:50;pointer-events:none;font-family:var(--f)}
+.coach[hidden]{display:none}
+.coach svg{position:absolute;inset:0;width:100%;height:100%}
+.co-tag{position:absolute;background:rgba(255,255,255,.74);color:#202528;border-radius:10px;padding:7px 12px;font-size:14px;font-weight:700;line-height:20px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.co-tag::after{content:'';position:absolute;border:6px solid transparent}
+.co-tag.above::after{top:100%;left:18px;border-top-color:rgba(255,255,255,.74)}
+.co-tag.below::after{bottom:100%;right:26px;border-bottom-color:rgba(255,255,255,.74)}
+.co-tag.side::after{right:100%;top:11px;border-right-color:rgba(255,255,255,.74)}
+.iphone>.co-tag{z-index:40;transform-origin:left center;font-family:var(--f)}
+.iphone>.co-tag[hidden]{display:none}
+.co-replay{appearance:none;border:1px solid #E1E6EA;background:#fff;border-radius:8px;padding:8px;font-family:var(--f);font-size:13px;font-weight:700;color:#465159;cursor:pointer}
 </style>
 </head>
 <body>
@@ -518,10 +530,62 @@ html,body{background:#EEF1F4;min-height:100vh}
     var swWork=$('.sw-workdata'),swHome=$('.sw-homedata');
     if(swWork)swWork.addEventListener('click',function(){workDataOn=this.classList.toggle('on');refresh();});
     if(swHome)swHome.addEventListener('click',function(){homeDataOn=this.classList.toggle('on');refresh();});
+    // ── 첫 진입 온보딩: 세 영역을 한 번에 안내, 아무 곳이나 누르면 닫힘 ──
+    function initCoach(){
+      var KEY='gachiup_onboarding_v1';
+      var design=$('.design');
+      var items=[
+        {el:['.memo-wrap'],side:'above',text:'메모를 남겨보세요'},
+        {el:['.togglearea'],side:'side',text:'켜면 시간을 직접 입력해요'},
+        {el:['.cardGowork','.cardGohome'],side:'below',text:'눌러서 수정 시간을 골라보세요'}
+      ];
+      var co=document.createElement('div');co.className='coach';co.hidden=true;
+      co.innerHTML='<svg><path fill="rgba(17,20,24,.62)" fill-rule="evenodd"/></svg>'+
+        items.map(function(it){return '<div class="co-tag '+it.side+'">'+it.text+'</div>';}).join('');
+      design.appendChild(co);
+      var tags=co.querySelectorAll('.co-tag'),path=co.querySelector('path');
+      var raf=0;
+      // 직접입력 툴팁은 화면에 잘리지 않도록 휴대폰 프레임 위에 배치
+      var phone=root.querySelector('.iphone'),sideTag=tags[1];
+      phone.appendChild(sideTag);sideTag.hidden=true;
+      function round(x,y,w,h){var r=16;return 'M'+(x+r)+' '+y+'h'+(w-2*r)+'a'+r+' '+r+' 0 0 1 '+r+' '+r+'v'+(h-2*r)+'a'+r+' '+r+' 0 0 1 '+(-r)+' '+r+'h'+(2*r-w)+'a'+r+' '+r+' 0 0 1 '+(-r)+' '+(-r)+'v'+(2*r-h)+'a'+r+' '+r+' 0 0 1 '+r+' '+(-r)+'z';}
+      function place(){
+        var base=design.getBoundingClientRect();
+        if(base.width){
+          var z=base.width/402,H=base.height/z,d='M0 0H402V'+H+'H0Z';
+          items.forEach(function(it,n){
+            var t=1e4,l=1e4,r=0,b=0;
+            it.el.forEach(function(s){var c=$(s).getBoundingClientRect();t=Math.min(t,(c.top-base.top)/z);l=Math.min(l,(c.left-base.left)/z);r=Math.max(r,(c.right-base.left)/z);b=Math.max(b,(c.bottom-base.top)/z);});
+            t-=8;l-=8;r+=8;b+=it.side==='side'?-4:8;
+            d+=round(l,t,r-l,b-t);
+            var tag=tags[n];
+            if(it.side==='above'){tag.style.left=l+'px';tag.style.top=(t-tag.offsetHeight-16)+'px';}
+            else if(it.side==='below'){tag.style.right=(402-r)+'px';tag.style.top=(b+18)+'px';}
+            else{var p=phone.getBoundingClientRect(),w=swCustom.getBoundingClientRect();
+              tag.style.transform='scale('+z+')';tag.style.left=(w.right-p.left+26)+'px';tag.style.top=((w.top+w.bottom)/2-p.top-tag.offsetHeight/2)+'px';}
+          });
+          path.setAttribute('d',d);
+        }
+        raf=requestAnimationFrame(place);
+      }
+      function show(){bodyScroll.scrollTop=0;co.hidden=false;sideTag.hidden=false;cancelAnimationFrame(raf);place();}
+      function end(){if(co.hidden)return;cancelAnimationFrame(raf);co.hidden=true;sideTag.hidden=true;try{localStorage.setItem(KEY,'1');}catch(e){}}
+      // 누른 동작은 그대로 전달되고, 안내만 바로 사라짐
+      document.addEventListener('pointerdown',end,true);
+      document.addEventListener('keydown',end,true);
+
+      var replay=document.createElement('button');replay.type='button';replay.className='co-replay';replay.textContent='사용 가이드 다시 보기';
+      $('.opts').appendChild(replay);
+      replay.addEventListener('click',function(){hideKb();field.blur();doDelete();if(customOn)swCustom.click();resetPicker();show();});
+
+      var seen=false;try{seen=localStorage.getItem(KEY)==='1';}catch(e){}
+      if(!seen)show();
+    }
+    if(cfg.onboarding)initCoach();
   }
 
   var cfgs={
-    work:{crumbs:[['워크모드','홈','내 기록','근무기록']],title:'근무기록 수정 요청',delBtn:true,checkbox:false,radio:false,noPicker:false,submitActive:false,cancel:'취소',submit:'수정 요청',editLabel:'수정 요청',ghost:true,dataToggles:true,customToggle:true,infoRows:[['근무 날짜','2024/10/17 (목)']]},
+    work:{onboarding:true,crumbs:[['워크모드','홈','내 기록','근무기록']],title:'근무기록 수정 요청',delBtn:true,checkbox:false,radio:false,noPicker:false,submitActive:false,cancel:'취소',submit:'수정 요청',editLabel:'수정 요청',ghost:true,dataToggles:true,customToggle:true,infoRows:[['근무 날짜','2024/10/17 (목)']]},
     admedit:{crumbs:[['관리자모드','홈','직원 리스트','근무기록 수정'],['관리자모드','홈','직원 관리','근무기록','근무기록 수정']],title:'근무기록 수정',delBtn:true,checkbox:true,radio:false,noPicker:false,submitActive:false,cancel:'취소',submit:'저장',editLabel:'수정시간',ghost:true,dataToggles:true,customToggle:true,infoRows:[['직원 명','김가치'],['근무 날짜','2024/10/17 (목)']]},
     admappr:{crumbs:[['관리자모드','홈','직원 리스트','근무기록 요청 확인'],['관리자모드','홈','직원 관리','근무기록','근무기록 요청 확인'],['관리자모드','HR 알림','근무기록 요청 확인']],title:'근무기록 수정요청',delBtn:false,checkbox:false,radio:true,noPicker:true,submitActive:true,cancel:'거절',submit:'승인',editLabel:'수정 요청',prefill:['14:25','14:25'],reasonMax:true,infoRows:[['직원 명','김가치'],['근무 날짜','2024/10/17 (목)'],['사유','출근 시간 정정 요청','reason-val']]}
   };
